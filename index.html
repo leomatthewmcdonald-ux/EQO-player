@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="#08051a" name="theme-color"/><title>EQO — Version 121 Portal</title>
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="#08051a" name="theme-color"/><title>EQO — Version 122 Portal</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f8efff;background:#070415}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;background:#070415}button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #e1b0ff;outline-offset:3px}
@@ -482,7 +482,7 @@ function openPlaylistMenu(anchor,id){
  if(activePlaylistMenu?.dataset.playlistId===String(id)){closePlaylistMenu();return}
  closePlaylistMenu();const p=playlists.find(x=>x.id===id);if(!p)return;
  const menu=document.createElement('div');menu.className='eqo-pl-menu';menu.dataset.playlistId=String(id);menu.setAttribute('role','menu');menu.setAttribute('aria-label','Playlist actions');
- const choices=[['＋','Add Songs',()=>{openedPlaylistId=id;document.getElementById('playlistAddSongs').click()}],['↗','Share',()=>sharePlaylist(id)],['▧','Change Artwork',()=>choosePlaylistArtwork(id)],['✎','Rename',async()=>{const name=prompt('Rename playlist:',p.name);if(name?.trim()){p.name=name.trim();await savePlaylist(p);if(openedPlaylistId===id)renderPlaylistDetail()}}],['▤','Delete',async()=>{if(!confirm('Delete playlist "'+p.name+'"? Your songs will remain in Your Library.'))return;await storeDelete('playlists',id);if(playbackPlaylistId===id)playbackPlaylistId=null;if(openedPlaylistId===id){openedPlaylistId=null;show('home')}await refresh()},true]];
+ const choices=[['＋','Add Songs',()=>{openedPlaylistId=id;document.getElementById('playlistAddSongs').click()}],['↗','Share',()=>sharePlaylist(id)],['▧','Change Artwork',()=>choosePlaylistArtwork(id)],['−','Remove Artwork',async()=>{if(!confirm('Remove playlist cover?'))return;p.cover=null;await savePlaylist(p);if(openedPlaylistId===id)renderPlaylistDetail()}],['✎','Rename',async()=>{const name=prompt('Rename playlist:',p.name);if(name?.trim()){p.name=name.trim();await savePlaylist(p);if(openedPlaylistId===id)renderPlaylistDetail()}}],['▤','Delete',async()=>{if(!confirm('Delete playlist "'+p.name+'"? Your songs will remain in Your Library.'))return;await storeDelete('playlists',id);if(playbackPlaylistId===id)playbackPlaylistId=null;if(openedPlaylistId===id){openedPlaylistId=null;show('home')}await refresh()},true]];
  for(const [symbol,label,action,danger] of choices){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');if(danger)b.className='danger';const glyph=document.createElement('span');glyph.className='symbol';glyph.textContent=symbol;const text=document.createElement('span');text.textContent=label;b.append(glyph,text);b.onclick=e=>{e.stopPropagation();closePlaylistMenu();action()};menu.append(b)}
  document.body.append(menu);activePlaylistMenu=menu;const r=anchor.getBoundingClientRect(),h=menu.offsetHeight;menu.style.left=Math.max(10,Math.min(innerWidth-menu.offsetWidth-10,r.right-menu.offsetWidth))+'px';menu.style.top=(r.bottom+h+8<innerHeight?r.bottom+4:Math.max(8,r.top-h-4))+'px';
 }
@@ -1012,7 +1012,7 @@ window.eqoArtwork73=(()=>{
  function get(id){if(!id)return '';if(!cached.has(id))void load(id);return cached.get(id)||local(id)}
  async function upload(id,blob){
    const uid=await identity();if(!uid)throw Error('Sign in before uploading artwork.');
-   const {error}=await client.storage.from(bucket).upload(path(id,uid),blob,{contentType:'image/jpeg',upsert:false});
+   const {error}=await client.storage.from(bucket).upload(path(id,uid),blob,{contentType:'image/jpeg',upsert:true});
    if(error){
      if(/already exists|duplicate|409/i.test(error.message||'')){
        const {error:replaceError}=await client.storage.from(bucket).update(path(id,uid),blob,{contentType:'image/jpeg',upsert:true});
@@ -1030,7 +1030,8 @@ window.eqoArtwork73=(()=>{
    const {data}=await client.storage.from(bucket).createSignedUrl(path(id,uid),60);
    if(!data?.signedUrl)await uploadDataUrl(id,value);
  }
- return {get,load,uploadDataUrl,migrate,refresh:()=>{cached.clear();notify()}};
+ async function remove(id){const uid=await identity();if(!uid)throw Error('Sign in before removing artwork.');const {error}=await client.storage.from(bucket).remove([path(id,uid)]);if(error)throw Error(error.message);localStorage.removeItem(prefix+id);cached.set(id,'');notify();}
+ return {get,load,uploadDataUrl,migrate,remove,refresh:()=>{cached.clear();notify()}};
 })();
 </script>
 <script id="eqo-v69-playlists-script">
@@ -1158,7 +1159,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(art){
    let playlistArt='';
    try{if(info.playlistId)playlistArt=window.eqoArtwork73?.get(info.playlistId)||''}catch(e){}
-   const chosenArt=(typeof info.art==='string'&&info.art.trim())||playlistArt;
+   const chosenArt=playlistArt||(typeof info.art==='string'&&info.art.trim());
    const artKey=chosenArt||'eqo-default';
    if(art.dataset.eqoV60Cloud!==artKey){
     art.replaceChildren();art.dataset.eqoV60Cloud=artKey;
@@ -1576,7 +1577,7 @@ function library(){
    const main=document.createElement('button');main.type='button';main.className='songmain';main.style.cssText='background:none;border:0;color:inherit;text-align:left';
    const title=document.createElement('div');title.className='songtitle';title.textContent=t.title;
    const sub=document.createElement('div');sub.className='sub';sub.textContent=t.artist+' · ☁ Cloud';
-   main.append(title,sub);main.onclick=()=>window.eqo100StartCloud(t.button,libraryFilter);cover.onclick=main.onclick;
+   main.append(title,sub);row.dataset.eqo122Track=t.button.dataset.eqoTrackId;main.onclick=()=>window.eqo100StartCloud(t.button,libraryFilter);cover.onclick=main.onclick;
    row.append(cover,main);section.append(row);
   }
   if(!songs.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=$('eqoCloudSigned')?.hidden?'Sign in to see your uploaded cloud songs.':'No standalone cloud songs in this view. Playlist tracks remain in their playlists.';section.append(empty)}
@@ -1682,7 +1683,7 @@ function changeArtwork(){const id=active.id;const input=document.createElement('
 
 async function downloadArtwork(){const src=await window.eqoArtwork73?.load(active.id,{force:true});if(!src){alert('No custom artwork is saved for this playlist.');return}const a=el('a');a.href=src;a.download=(active.title||'playlist').replace(/[^a-z0-9_-]/gi,'_')+'-artwork.jpg';a.click()}
 function share(){window.eqo84Share?.(active.id,active.title)}
-function playlistMenu(anchor){options(anchor,[['＋ Add Songs',openPicker],['− Remove Songs',()=>{ordering=false;renderDetail(true)}],['▧ Change Artwork',changeArtwork],['↓ Download Artwork',downloadArtwork],['✎ Rename Playlist',changeTitle],['↗ Share Playlist',share],['↕ Edit Playlist Order',()=>{ordering=true;ordered=tracks.slice();renderDetail()}],['Delete Playlist',deletePlaylist,true]])}
+function playlistMenu(anchor){options(anchor,[['＋ Add Songs',openPicker],['− Remove Songs',()=>{ordering=false;renderDetail(true)}],['▧ Change Artwork',changeArtwork],['Remove Artwork',async()=>{const id=active.id;if(!confirm('Remove playlist cover? Song artwork and audio stay unchanged.'))return;try{await window.eqoArtwork73.remove(id);if(active?.id===id)renderDetail()}catch(e){alert('Artwork could not be removed: '+e.message)}}],['↓ Download Artwork',downloadArtwork],['✎ Rename Playlist',changeTitle],['↗ Share Playlist',share],['↕ Edit Playlist Order',()=>{ordering=true;ordered=tracks.slice();renderDetail()}],['Delete Playlist',deletePlaylist,true]])}
 async function saveOrder(){for(let i=0;i<ordered.length;i++)await mutate('songs','update',{position:i+1},ordered[i].id);tracks=ordered.slice();ordering=false;renderDetail();refresh()}
 function renderDetail(removeMode=false){const d=$('eqo-v69-detail');if(!d||!active)return;d.replaceChildren();const head=el('div','eqo-v69-top'),back=el('button','eqo-v69-back','‹');back.onclick=()=>{d.hidden=true;$('eqo-v69-cloud').hidden=false};head.append(back,el('h2','',active.title));const more=el('button','iconbtn','⋯');more.setAttribute('aria-label','Playlist options');more.onclick=()=>playlistMenu(more);head.append(more);d.append(head);
 const art=el('div','eqo-v69-detail-art'),src=window.eqoArtwork73?.get(active.id);if(src){const img=el('img');img.src=src;img.alt='Playlist cover';art.append(img)}else art.textContent='♫';d.append(art);d.append(el('p','eqo78-sub',tracks.length+' songs · EQO Cloud'));
@@ -1863,7 +1864,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  for(const [button,delta] of [[next,1],[prev,-1]])button.addEventListener('click',e=>{
   if(!cloudActive())return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(!moveCloud(delta)){
+  if(!window.eqo100Move?.(delta)&&!moveCloud(delta)){
    const msg=document.getElementById('eqoCloudStatus');
    if(msg)msg.textContent='Cannot skip: playlist tracks are unavailable or this is the end of the playlist.';
   }
@@ -2007,7 +2008,7 @@ let songs=[],current=-1,loadedAt=0;
 const guestSession=('mediaSession' in navigator && typeof MediaMetadata!=='undefined')?navigator.mediaSession:null;
 function guestArtwork(song){
  const playlistArt=window.eqo89GuestPlaylistArt||'';
- const candidates=[song?.artwork_url,song?.cover_url,song?.art_url,song?.artwork,song?.cover,song?.art,song?.image_url,playlistArt];
+ const candidates=[playlistArt,song?.artwork_url,song?.cover_url,song?.art_url,song?.artwork,song?.cover,song?.art,song?.image_url,playlistArt];
  for(const candidate of candidates){
   const url=typeof candidate==='string'?candidate:(candidate&&typeof candidate.url==='string'?candidate.url:'');
   if(url && (/^https:\/\//i.test(url)||/^data:image\//i.test(url)))return [{src:url}];
@@ -2240,7 +2241,7 @@ const local=document.getElementById('audio'),cloud=document.getElementById('eqoC
 function stars(host){if(!host)return;const layer=document.createElement('div');layer.className='eqo100Stars';for(let i=0;i<360;i++){const x=document.createElement('i'),r=Math.random()*.9+.45;x.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;width:${r}px;height:${r}px;--d:${5+Math.random()*15}s;--delay:-${Math.random()*20}s;--lo:${.12+Math.random()*.25};--hi:${.4+Math.random()*.4}`;layer.append(x)}host.prepend(layer)}
 stars(document.querySelector('.app'));stars(document.getElementById('eqo86guest'));
 function cloudList(){const seen=new Set();return [...document.querySelectorAll('#eqoCloudList button[data-eqo-track-id]')].filter(b=>{const k=b.dataset.eqoFilePath||b.dataset.eqoTrackId;if(seen.has(k))return false;seen.add(k);return true}).map(b=>({b,id:b.dataset.eqoTrackId}))}
-function list(filter){return [...(filter==='cloud'?[]:(window.eqoLocalBridge?.getSongs()||[]).filter(eqo121Standalone).map(s=>({id:s.id}))),...(filter==='local'?[]:cloudList().filter(x=>!x.b.closest('[data-cloud-id]')))]}
+function list(filter){return [...(filter==='cloud'?[]:(window.eqoLocalBridge?.getSongs()||[]).filter(eqo121Standalone).map(s=>({id:s.id}))),...(filter==='local'?[]:cloudList().filter(x=>[...document.querySelectorAll('#eqoV70CloudLibrary [data-eqo122-track]')].some(row=>row.dataset.eqo122Track===x.id)))]}
 function start(i){if(!q?.length)return false;pos=(i+q.length)%q.length;const item=q[pos];internal=true;try{if(item.b){source='cloud';local.pause();item.b.click()}else{source='local';cloud.pause();window.eqoLocalBridge.play(item.id)}}finally{internal=false}return true}
 window.eqo100Move=d=>q?.length?start(pos+d):false;
 window.eqo100StartCloud=(b,filter)=>{q=list(filter);let i=q.findIndex(x=>x.b===b);if(i<0){q.push({b,id:b.dataset.eqoTrackId});i=q.length-1}start(i);document.getElementById('tabPlay')?.click()};
@@ -2459,7 +2460,7 @@ for(const [i,s] of [...document.querySelectorAll('.eqo100Stars i')].entries()){s
 let palette=[105,83,190],target=palette.slice(),lastArt='',artToken=0;
 function updateArt(){const img=art.querySelector('img'),src=img?.currentSrc||img?.src||'';if(src===lastArt)return;lastArt=src;const token=++artToken;target=[105,83,190];art.style.setProperty('--eqo113-blur',src?`url(${JSON.stringify(src)})`:'none');if(!src)return;const sample=new Image();sample.crossOrigin='anonymous';sample.onload=()=>{if(token!==artToken)return;try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(sample,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let sum=[0,0,0],weight=0;for(let i=0;i<d.length;i+=4){const max=Math.max(d[i],d[i+1],d[i+2]),min=Math.min(d[i],d[i+1],d[i+2]);const w=(max-min+12)*(max>35&&max<245?1:.15)*d[i+3]/255;for(let j=0;j<3;j++)sum[j]+=d[i+j]*w;weight+=w}if(weight)target=sum.map(v=>Math.round(v/weight*.8+35));}catch(e){}};sample.src=src;}
 new MutationObserver(updateArt).observe(art,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});updateArt();
-const enter=document.createElement('button');enter.id='eqo113Enter';enter.type='button';enter.className='eqo120Portal';enter.setAttribute('aria-label','Enter Immersion Mode');enter.title='Immersion Mode';art.after(enter);const guestEnter=enter.cloneNode(false);guestEnter.id='eqo120GuestPortal';$('eqo102Player')?.append(guestEnter);let returnButton=enter;
+const enter=document.createElement('button');enter.id='eqo113Enter';enter.type='button';enter.className='eqo120Portal';enter.setAttribute('aria-label','Enter Immersion Mode');enter.title='Immersion Mode';const frame=document.createElement('div');frame.className='eqo122ArtFrame';art.before(frame);frame.append(art,enter);const guestEnter=enter.cloneNode(false);guestEnter.id='eqo120GuestPortal';const cover=$('eqo100GuestCover');if(cover){const guestFrame=document.createElement('div');guestFrame.className='eqo122ArtFrame eqo122GuestFrame';cover.before(guestFrame);guestFrame.append(cover,guestEnter);}let returnButton=enter;
 const overlay=document.createElement('div');overlay.id='eqo113Immersion';overlay.setAttribute('role','button');overlay.setAttribute('aria-label','Exit Immersion Mode');overlay.tabIndex=-1;overlay.innerHTML='<canvas aria-hidden="true"></canvas><div id="eqo113Hint">TAP ANYWHERE TO RETURN</div>';document.body.append(overlay);overlay.inert=true;
 const canvas=overlay.querySelector('canvas'),ctx=canvas.getContext('2d');let open=false,raf=0,timer=0,active=null,analysis=null,sourceKey='',abort=null,context=null;
 const audios=[$('audio'),$('eqoCloudAudio'),$('eqo86guestAudio')].filter(Boolean);for(const a of audios)a.addEventListener('play',()=>{active=a;if(open)prepare()});
@@ -2498,8 +2499,8 @@ const rockTextures=Array.from({length:8},(_,seed)=>{
  const step=2.15/N;
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i-N/2)*step,y=(j-N/2)*step,t=Math.atan2(y,x),edge=boundary(t)-Math.hypot(x,y);if(edge<=-step)continue;
  const dx=(surface(x+step,y)-surface(x-step,y))/(2*step),dy=(surface(x,y+step)-surface(x,y-step))/(2*step),norm=Math.hypot(dx,dy,1);
- const light=Math.max(0,(dx*.62+dy*.57+.54)/norm),rim=Math.max(0,(-dx*.75+dy*.2+.15)/norm),grain=fb(x,y),speck=hash(i,j);const base=5+grain*13+speck*7,shade=light*(48+grain*35);
- const k=(j*N+i)*4;im.data[k]=base+shade*.68+rim*12;im.data[k+1]=base+shade*.78+rim*3;im.data[k+2]=base+shade*1.10+rim*25;im.data[k+3]=Math.min(255,Math.max(0,(edge+step)/step*255));
+ const light=Math.max(0,(dx*.62+dy*.57+.54)/norm),rim=Math.max(0,(-dx*.75+dy*.2+.15)/norm),grain=fb(x,y),speck=hash(i,j);const base=3+grain*8+speck*4,shade=light*(26+grain*19);
+ const k=(j*N+i)*4;im.data[k]=base+shade*.68+rim*9;im.data[k+1]=base+shade*.78+rim*2;im.data[k+2]=base+shade*1.10+rim*17;im.data[k+3]=Math.min(255,Math.max(0,(edge+step)/step*255));
  }g.putImageData(im,0,0);return c;
 });
 function resetRock(o,initial=false){const a=Math.random()*6.283,dist=.45+Math.random()*1.35;Object.assign(o,{x:Math.cos(a)*dist,y:Math.sin(a)*dist,z:initial?.5+Math.random()*5:4+Math.random()*3,size:.025+Math.random()*.09,rot:Math.random()*6.28,spin:(Math.random()-.5)*.35,tex:Math.floor(Math.random()*rockTextures.length),phase:Math.random()*6.28});return o}
@@ -2531,4 +2532,4 @@ const build=$('eqo-build');if(build)build.textContent='v121';
 </script>
 
 <style id="eqo120-portal">#eqo113Enter.eqo120Portal,#eqo86guest #eqo120GuestPortal{display:block!important;position:relative;width:46px;height:46px;min-width:46px;padding:0!important;margin:10px auto 16px!important;border:0!important;border-radius:50%!important;background:radial-gradient(circle,#08051b 25%,#35216e 44%,#ae6aff 55%,#405bff 64%,transparent 72%)!important;box-shadow:0 0 16px #8b55ff99!important;isolation:isolate} .eqo120Portal::before{content:'';position:absolute;inset:3px;border-radius:50%;background:conic-gradient(transparent,#a467ff,#d7c7ff,transparent,#577dff,transparent);mask:radial-gradient(transparent 48%,black 53%,black 67%,transparent 73%);animation:eqo120Orbit 5s linear infinite}.eqo120Portal::after{content:'';position:absolute;inset:7px;border-radius:50%;border:1px solid #ad9bff;box-shadow:0 0 9px #a657ff;animation:eqo120Pulse 3s ease-in-out infinite alternate}@keyframes eqo120Orbit{to{transform:rotate(360deg)}}@keyframes eqo120Pulse{to{opacity:.4;transform:scale(.88)}}@media(prefers-reduced-motion:reduce){.eqo120Portal::before,.eqo120Portal::after{animation:none}}#playerArt img,#eqo100GuestCover,#eqoPlaylistHero img,.eqo-v69-detail-art img,#eqo90Art img{object-fit:contain!important;object-position:center!important;image-rendering:auto!important}#playerArt img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;aspect-ratio:auto!important} </style>
-</body></html>
+<style id="eqo122-portal">.eqo122ArtFrame{position:relative;width:min(100%,420px);margin-inline:auto;display:flow-root}.eqo122GuestFrame{width:min(100%,340px)}#eqo113Enter.eqo120Portal,#eqo86guest #eqo120GuestPortal{position:absolute!important;top:34px;right:10px;width:44px;height:44px;min-width:44px;margin:0!important;z-index:8;transform:scale(.65);transform-origin:top right}#eqo86guest #eqo120GuestPortal{top:28px}.eqo122GuestFrame:has(img[hidden]){min-height:48px}.eqo122GuestFrame:has(img[hidden]) #eqo120GuestPortal{top:4px}</style></body></html>
