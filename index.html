@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="#08051a" name="theme-color"/><title>EQO — Version 120 Portal</title>
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="#08051a" name="theme-color"/><title>EQO — Version 121 Portal</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f8efff;background:#070415}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;background:#070415}button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #e1b0ff;outline-offset:3px}
@@ -622,7 +622,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSongMenu()});
 // Keep song action menus visible during layout and touch scroll events.
 
 
-function renderList(id,arr,empty){const host=$(id);host.replaceChildren();if(!arr.length){const e=document.createElement('div');e.className='empty';e.textContent=empty;host.append(e);return}for(const s of arr){const row=document.createElement('div');row.className='song';row.append(artBox(s));const main=document.createElement('div');main.className='songmain';const title=document.createElement('div');title.className='songtitle';title.textContent=s.title;const sub=document.createElement('div');sub.className='sub';sub.textContent=[s.artist,s.album,window.eqo108Verified?.has(s.id)?'☁ Cloud · On device':'Local audio'].filter(Boolean).join(' · ');main.append(title,sub);main.onclick=()=>selectSong(s.id,true);row.append(main);const edit=document.createElement('button');edit.className='iconbtn';edit.textContent='⋯';edit.setAttribute('aria-label','Song options');edit.onclick=(event)=>{event.stopPropagation();openSongMenu(edit,s.id)};row.append(edit);host.append(row)}}
+function renderList(id,arr,empty){const host=$(id);host.replaceChildren();if(!arr.length){const e=document.createElement('div');e.className='empty';e.textContent=empty;host.append(e);return}for(const s of arr){const row=document.createElement('div');row.className='song';row.dataset.songId=String(s.id);row.append(artBox(s));const main=document.createElement('div');main.className='songmain';const title=document.createElement('div');title.className='songtitle';title.textContent=s.title;const sub=document.createElement('div');sub.className='sub';sub.textContent=[s.artist,s.album,window.eqo108Verified?.has(s.id)?'☁ Cloud · On device':'Local audio'].filter(Boolean).join(' · ');main.append(title,sub);main.onclick=()=>selectSong(s.id,true);row.append(main);const edit=document.createElement('button');edit.className='iconbtn';edit.textContent='⋯';edit.setAttribute('aria-label','Song options');edit.onclick=(event)=>{event.stopPropagation();openSongMenu(edit,s.id)};row.append(edit);host.append(row)}}
 function renderRecentArtwork(){
  const host=$('recent');host.replaceChildren();
  const recentSongs=[...songs].filter(s=>s.lastPlayed).sort((a,b)=>b.lastPlayed-a.lastPlayed).slice(0,6);
@@ -644,6 +644,7 @@ function renderRecentArtwork(){
  }
   window.eqoRenderCloudRecent?.();
 }
+function eqo121Standalone(s){return !playlists.some(p=>p.songIds.includes(s.id))&&!Object.values(s.eqo105CloudPaths||{}).some(path=>path&&[...document.querySelectorAll('#eqoCloudList button[data-eqo-file-path]')].some(b=>b.dataset.eqoFilePath===path&&b.closest('[data-cloud-id]')))}
 function render(){renderPlaylists();renderRecentArtwork();renderList('library',songs,'No songs yet. Tap “Add MP3 files” to build your library.');const q=$('librarySearch');if(q)eqoFilterRows('library',q.value||'')}
 async function refresh(){playlists=await storeGetAll('playlists');songs=await storeGetAll('songs');
  // Lightweight playback metadata is separate from the MP3 blobs.
@@ -680,10 +681,10 @@ async function selectSong(id,autoplay,fromPlaylist=false){
  const s=songs.find(x=>x.id===id);if(!s)return;
  const token=++eqoSwitchToken;
  const previousUrl=objectUrl;
- const audioFile=s.file;
+ let audioFile=s.file;
  if(!(audioFile instanceof Blob)||audioFile.size===0){diagnostics('This track has no readable audio data in this browser. Your library entry is intact; import the original MP3 again if needed.',true);return}
  let nextUrl;
- try{nextUrl=URL.createObjectURL(audioFile)}catch(e){diagnostics('Unable to open this audio file: '+e.message,true);return}
+ try{const bytes=await audioFile.arrayBuffer();if(token!==eqoSwitchToken)return;const ext=(audioFile.name||s.title||'').split('.').pop().toLowerCase();const mime={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac'}[ext];nextUrl=URL.createObjectURL(new Blob([bytes],{type:mime||audioFile.type||'audio/mpeg'}))}catch(e){diagnostics('Unable to open this audio file: '+e.message,true);return}
  audio.pause();
  if(current && current!==id)eqoSavePosition();
  audio.removeAttribute('src');
@@ -742,7 +743,7 @@ async function prepareArtwork(file){
   return canvas.toDataURL('image/jpeg',0.97);
  }finally{URL.revokeObjectURL(url)}
 }
-$('artFile').onchange=async e=>{const f=e.target.files[0],s=songs.find(s=>s.id===artTarget);if(f&&s){const previous=s.art;try{const prepared=await prepareArtwork(f);s.art=prepared;await storePut('songs',s);render();if(current===s.id)renderPlayerArt(s)}catch(err){s.art=previous;alert('Artwork could not be saved: '+err.message)}}e.target.value=''};
+$('artFile').onchange=async e=>{const f=e.target.files[0],s=songs.find(s=>s.id===artTarget);if(f&&s){const previous=s.art;try{const prepared=await prepareArtwork(f);const latest=(await storeGetAll('songs')).find(x=>x.id===s.id)||s;latest.art=prepared;await storePut('songs',latest);await refresh();if(current===s.id)renderPlayerArt(latest)}catch(err){s.art=previous;alert('Artwork could not be saved: '+err.message)}}e.target.value=''};
 $('tabHome').onclick=()=>show('home');$('tabLibrary').onclick=()=>{show('home');$('library').scrollIntoView({behavior:'smooth',block:'start'});$('tabHome').classList.remove('active');$('tabLibrary').classList.add('active')};$('tabShare').onclick=()=>{show('sharing');const host=$('shareList');host.replaceChildren();if(!playlists.length){host.innerHTML='<div class="empty">Create a playlist in your Library first.</div>';return}for(const p of playlists){const row=document.createElement('div');row.className='shareTile';const ic=document.createElement('span');ic.textContent='♫';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=p.name;const count=document.createElement('small');count.textContent=p.songIds.length+' tracks · Share track list';info.append(name,count);const btn=document.createElement('button');btn.textContent='›';btn.setAttribute('aria-label','Share '+p.name);btn.onclick=()=>sharePlaylist(p.id);row.append(ic,info,btn);row.onclick=e=>{if(e.target!==btn)sharePlaylist(p.id)};host.append(row)}};$('tabPlay').onclick=()=>{eqoUpdateReturnButton();show('playing')};$('bell').onclick=()=>show('notifications');
 $('toggle').onclick=async()=>{if(!current){show('home');return}try{if(audio.paused)await audio.play();else audio.pause()}catch(e){diagnostics('Playback error: '+e.message,true)}};
 // Let the existing local and cloud transport handlers run normally.
@@ -1565,10 +1566,10 @@ function library(){
   host.querySelector('#eqoV70CloudLibrary')?.remove();
   const bar=document.createElement('div');bar.id='eqoV70LibraryFilters';host.prepend(bar);
   filters(bar,libraryFilter,v=>{libraryFilter=v;library()});
-  for(const row of host.querySelectorAll(':scope > .song'))row.style.display=libraryFilter==='cloud'&&!window.eqo108Verified?.has(window.eqoLocalBridge?.getSongs()[[...host.querySelectorAll(':scope > .song')].indexOf(row)]?.id)?'none':'';
+  for(const row of host.querySelectorAll(':scope > .song')){const song=window.eqoLocalBridge?.getSongs().find(s=>String(s.id)===row.dataset.songId);row.style.display=!song||!eqo121Standalone(song)||(libraryFilter==='cloud'&&!window.eqo108Verified?.has(song.id))?'none':'';}
   if(libraryFilter==='local')return;
   const section=document.createElement('div');section.id='eqoV70CloudLibrary';
-  const songs=cloudTracks();
+  const songs=cloudTracks().filter(t=>!t.playlistId);
   for(const t of songs){
    const row=document.createElement('div');row.className='song';
    const cover=document.createElement('button');cover.type='button';cover.className='art';coverFor(cover,t);
@@ -1578,7 +1579,7 @@ function library(){
    main.append(title,sub);main.onclick=()=>window.eqo100StartCloud(t.button,libraryFilter);cover.onclick=main.onclick;
    row.append(cover,main);section.append(row);
   }
-  if(!songs.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=$('eqoCloudSigned')?.hidden?'Sign in to see your uploaded cloud songs.':'No cloud songs loaded yet. Refresh Cloud Playlists.';section.append(empty)}
+  if(!songs.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=$('eqoCloudSigned')?.hidden?'Sign in to see your uploaded cloud songs.':'No standalone cloud songs in this view. Playlist tracks remain in their playlists.';section.append(empty)}
   host.append(section);
  }finally{rendering=false}
 }
@@ -2239,11 +2240,11 @@ const local=document.getElementById('audio'),cloud=document.getElementById('eqoC
 function stars(host){if(!host)return;const layer=document.createElement('div');layer.className='eqo100Stars';for(let i=0;i<360;i++){const x=document.createElement('i'),r=Math.random()*.9+.45;x.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;width:${r}px;height:${r}px;--d:${5+Math.random()*15}s;--delay:-${Math.random()*20}s;--lo:${.12+Math.random()*.25};--hi:${.4+Math.random()*.4}`;layer.append(x)}host.prepend(layer)}
 stars(document.querySelector('.app'));stars(document.getElementById('eqo86guest'));
 function cloudList(){const seen=new Set();return [...document.querySelectorAll('#eqoCloudList button[data-eqo-track-id]')].filter(b=>{const k=b.dataset.eqoFilePath||b.dataset.eqoTrackId;if(seen.has(k))return false;seen.add(k);return true}).map(b=>({b,id:b.dataset.eqoTrackId}))}
-function list(filter){return [...(filter==='cloud'?[]:(window.eqoLocalBridge?.getSongs()||[]).map(s=>({id:s.id}))),...(filter==='local'?[]:cloudList())]}
+function list(filter){return [...(filter==='cloud'?[]:(window.eqoLocalBridge?.getSongs()||[]).filter(eqo121Standalone).map(s=>({id:s.id}))),...(filter==='local'?[]:cloudList().filter(x=>!x.b.closest('[data-cloud-id]')))]}
 function start(i){if(!q?.length)return false;pos=(i+q.length)%q.length;const item=q[pos];internal=true;try{if(item.b){source='cloud';local.pause();item.b.click()}else{source='local';cloud.pause();window.eqoLocalBridge.play(item.id)}}finally{internal=false}return true}
 window.eqo100Move=d=>q?.length?start(pos+d):false;
 window.eqo100StartCloud=(b,filter)=>{q=list(filter);let i=q.findIndex(x=>x.b===b);if(i<0){q.push({b,id:b.dataset.eqoTrackId});i=q.length-1}start(i);document.getElementById('tabPlay')?.click()};
-document.addEventListener('click',e=>{if(internal)return;const el=e.target;if(!(el instanceof Element))return;if(el.closest('#library > .song')&&!el.closest('.iconbtn,[aria-label="Song options"]')){const row=el.closest('#library > .song');const rows=[...document.querySelectorAll('#library > .song')];const song=window.eqoLocalBridge?.getSongs()[rows.indexOf(row)];if(song){const filter=document.querySelector('#eqoV70LibraryFilters [aria-pressed="true"]')?.textContent==='On This Device'?'local':'all';q=list(filter);pos=q.findIndex(x=>!x.b&&x.id===song.id);source='local'}}else if(el.closest('button[data-eqo-track-id],#playlistTracks,#playlistPlayAll,#playlistShuffle,#eqo-v69-detail,.eqo-recent-tile'))q=null},true);
+document.addEventListener('click',e=>{if(internal)return;const el=e.target;if(!(el instanceof Element))return;if(el.closest('#library > .song')&&!el.closest('.iconbtn,[aria-label="Song options"]')){const row=el.closest('#library > .song');const rows=[...document.querySelectorAll('#library > .song')];const song=window.eqoLocalBridge?.getSongs().find(s=>String(s.id)===row.dataset.songId);if(song){const filter=document.querySelector('#eqoV70LibraryFilters [aria-pressed="true"]')?.textContent==='On This Device'?'local':'all';q=list(filter);pos=q.findIndex(x=>!x.b&&x.id===song.id);source='local'}}else if(el.closest('button[data-eqo-track-id],#playlistTracks,#playlistPlayAll,#playlistShuffle,#eqo-v69-detail,.eqo-recent-tile'))q=null},true);
 local.addEventListener('play',()=>source='local');cloud.addEventListener('play',()=>source='cloud');
 window.addEventListener('click',e=>{const b=e.target instanceof Element&&e.target.closest('#next,#prev');if(!b)return;const d=b.id==='next'?1:-1;if(q?.length){e.preventDefault();e.stopImmediatePropagation();start(pos+d)}else if(source==='local'){e.preventDefault();e.stopImmediatePropagation();if(typeof jump==='function')jump(d)}},true);
 })();
@@ -2525,7 +2526,7 @@ for(let i=objects.length-1;i>=0;i--){const o=objects[i],old=o.z;o.z-=dt*(.37+o.k
 let glow=document.createElement('div');glow.id='eqo113Glow';art.before(glow);glow.style.display='none';setInterval(()=>{if(document.hidden)return;palette=palette.map((v,i)=>v+(target[i]-v)*.09);const c=palette.map(Math.round).join(',');art.style.filter=`drop-shadow(0 0 24px rgba(${c},.34))`;},100);
 function close(){if(!open)return;open=false;overlay.classList.remove('open','quiet');overlay.inert=true;cancelAnimationFrame(raf);clearTimeout(timer);abort?.abort();analysis=null;sourceKey='';returnButton.focus({preventScroll:true});}
 enter.onclick=guestEnter.onclick=(event)=>{if(open)return;returnButton=event.currentTarget;open=true;overlay.inert=false;overlay.classList.add('open');overlay.focus({preventScroll:true});timer=setTimeout(()=>overlay.classList.add('quiet'),3500);prepare();raf=requestAnimationFrame(draw)};overlay.onclick=close;overlay.addEventListener('keydown',e=>{if(['Enter',' ','Escape'].includes(e.key)){e.preventDefault();close()}});document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&open)prepare()});
-const build=$('eqo-build');if(build)build.textContent='v120';
+const build=$('eqo-build');if(build)build.textContent='v121';
 })();
 </script>
 
